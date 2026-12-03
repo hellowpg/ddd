@@ -1,0 +1,1202 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <title>SHIBOR 3M 风格切换助手</title>
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+  <style>
+    :root {
+      --bg: #0d1424;
+      --card: #16203a;
+      --text: #ffffff;
+      --muted: #8a94a8;
+      --gold: #f0b429;
+      --growth: #2b8cff;
+      --dividend: #f0a828;
+      --bar-dim: #4a5a7a;
+      --danger: #e85d4c;
+      --success: #2ecc71;
+      --warn: #f0b429;
+      --radius: 16px;
+      --maxw: 480px;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+      min-height: 100%;
+    }
+    .app {
+      max-width: var(--maxw);
+      margin: 0 auto;
+      padding: 20px 16px 40px;
+    }
+    h1 {
+      font-size: 22px;
+      font-weight: 700;
+      margin: 0 0 6px;
+      text-align: center;
+    }
+    .subtitle {
+      color: var(--muted);
+      font-size: 13px;
+      text-align: center;
+      margin: 0 0 18px;
+    }
+    .card {
+      background: var(--card);
+      border-radius: var(--radius);
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+    .btn-primary {
+      width: 100%;
+      height: 48px;
+      border: 0;
+      border-radius: 12px;
+      cursor: pointer;
+      font-size: 16px;
+      font-weight: 700;
+      color: #1a1200;
+      background: linear-gradient(135deg, #d9a21e, var(--gold));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+    .btn-primary:disabled {
+      opacity: 0.65;
+      cursor: not-allowed;
+    }
+    .btn-secondary {
+      width: 100%;
+      height: 40px;
+      border: 1px solid #2a3655;
+      border-radius: 10px;
+      background: transparent;
+      color: var(--text);
+      cursor: pointer;
+      font-size: 14px;
+    }
+    .btn-chip {
+      border: 1px solid #2a3655;
+      background: #121a2e;
+      color: var(--muted);
+      border-radius: 999px;
+      padding: 6px 10px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .meta-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 10px;
+      gap: 8px;
+    }
+    .meta {
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .linkish {
+      background: none;
+      border: 0;
+      color: var(--gold);
+      font-size: 13px;
+      cursor: pointer;
+      padding: 0;
+    }
+    .cache-banner {
+      display: none;
+      background: #1a2744;
+      border: 1px solid #2d3d63;
+      color: var(--muted);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 12px;
+      margin-bottom: 12px;
+      line-height: 1.5;
+    }
+    .cache-banner.show { display: block; }
+    .cache-banner.expired { border-color: var(--warn); color: #f5d98a; }
+
+    .manual { display: none; margin-top: 12px; }
+    .manual.open { display: block; }
+    .field {
+      margin-bottom: 10px;
+    }
+    .field label {
+      display: block;
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    .input-wrap {
+      display: flex;
+      align-items: center;
+      background: #121a2e;
+      border: 1px solid #2a3655;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    .input-wrap:focus-within { border-color: var(--gold); }
+    .input-wrap input {
+      flex: 1;
+      background: transparent;
+      border: 0;
+      outline: none;
+      color: var(--text);
+      font-size: 16px;
+      padding: 10px 12px;
+    }
+    .input-wrap .suffix {
+      color: var(--muted);
+      padding-right: 12px;
+      font-size: 14px;
+    }
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 10px 0 12px;
+    }
+
+    #result {
+      display: none;
+      opacity: 0;
+      transform: scale(0.95);
+      transition: opacity 0.3s ease, transform 0.3s ease;
+    }
+    #result.show {
+      display: block;
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    .signal-card {
+      border-radius: var(--radius);
+      padding: 24px;
+      text-align: center;
+      margin-bottom: 14px;
+    }
+    .signal-card.growth {
+      background: linear-gradient(135deg, #1e6fd9, #2b8cff);
+    }
+    .signal-card.dividend {
+      background: linear-gradient(135deg, #d98a1e, #f0a828);
+    }
+    .signal-main {
+      font-size: 32px;
+      font-weight: 800;
+      margin: 0 0 10px;
+      letter-spacing: 1px;
+    }
+    .signal-reason, .signal-advice {
+      margin: 0;
+      font-size: 14px;
+      opacity: 0.95;
+      line-height: 1.5;
+    }
+    .signal-advice { margin-top: 8px; font-weight: 600; }
+
+    .chart-box {
+      background: var(--card);
+      border-radius: var(--radius);
+      padding: 12px 8px 8px;
+      margin-bottom: 14px;
+    }
+    .chart-title {
+      font-size: 13px;
+      color: var(--muted);
+      padding: 0 8px 6px;
+    }
+    #barChart { width: 100%; height: 240px; }
+    #trendChart, #historyChart { width: 100%; height: 200px; }
+
+    .calc {
+      text-align: center;
+      color: var(--text);
+      font-size: 14px;
+      line-height: 1.7;
+      margin-bottom: 14px;
+    }
+    .calc .diff { color: var(--muted); }
+    .weak-tip {
+      display: none;
+      margin-top: 8px;
+      color: var(--warn);
+      font-size: 13px;
+    }
+
+    details.rules {
+      background: var(--card);
+      border-radius: var(--radius);
+      padding: 12px 16px;
+      margin-bottom: 14px;
+      color: var(--muted);
+    }
+    details.rules summary {
+      cursor: pointer;
+      color: var(--text);
+      font-weight: 600;
+      list-style: none;
+    }
+    details.rules summary::-webkit-details-marker { display: none; }
+    details.rules ul {
+      margin: 12px 0 4px;
+      padding-left: 18px;
+      font-size: 13px;
+      line-height: 1.7;
+    }
+
+    .discipline {
+      background: var(--card);
+      border-radius: var(--radius);
+      border-left: 3px solid var(--gold);
+      padding: 14px 16px;
+      margin-bottom: 14px;
+    }
+    .discipline h3 {
+      margin: 0 0 8px;
+      font-size: 15px;
+    }
+    .discipline ul {
+      margin: 0;
+      padding-left: 18px;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.7;
+    }
+
+    .history-list {
+      max-height: 180px;
+      overflow: auto;
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.6;
+      padding: 0 4px;
+    }
+    .history-list .row {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 0;
+      border-bottom: 1px solid #243049;
+    }
+    .tag-growth { color: var(--growth); }
+    .tag-dividend { color: var(--dividend); }
+
+    footer {
+      color: var(--muted);
+      font-size: 11px;
+      text-align: center;
+      line-height: 1.6;
+      margin-top: 8px;
+    }
+
+    .toast-wrap {
+      position: fixed;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 9999;
+      width: min(420px, calc(100% - 24px));
+      pointer-events: none;
+    }
+    .toast {
+      background: #333;
+      color: #fff;
+      border-radius: 10px;
+      padding: 10px 14px;
+      margin-bottom: 8px;
+      font-size: 13px;
+      box-shadow: 0 8px 24px rgba(0,0,0,.35);
+      animation: toastIn .25s ease;
+      text-align: center;
+    }
+    .toast.success { background: #1f7a45; }
+    .toast.error { background: #a33b2f; }
+    .toast.warn { background: #8a6a12; }
+    @keyframes toastIn {
+      from { opacity: 0; transform: translateY(-8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .spin {
+      width: 14px;
+      height: 14px;
+      border: 2px solid rgba(0,0,0,.25);
+      border-top-color: #1a1200;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      display: none;
+    }
+    .btn-primary.loading .spin { display: inline-block; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <h1>SHIBOR 3M 风格切换助手</h1>
+    <p class="subtitle">每月只看一次 · 信号不变就不动</p>
+
+    <div id="cacheBanner" class="cache-banner"></div>
+
+    <div class="card">
+      <button id="btnFetch" class="btn-primary" type="button">
+        <span class="spin"></span>
+        <span class="btn-text">🔄 获取最新数据</span>
+      </button>
+      <div class="meta-row">
+        <button id="btnManualToggle" class="linkish" type="button">✏️ 手动输入</button>
+        <div id="updateTime" class="meta">尚未更新</div>
+      </div>
+
+      <div id="manualPanel" class="manual">
+        <div class="field">
+          <label>两月前末值 (M2)</label>
+          <div class="input-wrap">
+            <input id="m2" type="number" step="0.01" inputmode="decimal" placeholder="例如 2.00" />
+            <span class="suffix">%</span>
+          </div>
+        </div>
+        <div class="field">
+          <label>上月末值 (M1)</label>
+          <div class="input-wrap">
+            <input id="m1" type="number" step="0.01" inputmode="decimal" placeholder="例如 1.90" />
+            <span class="suffix">%</span>
+          </div>
+        </div>
+        <div class="field">
+          <label>本月末值 (M0)</label>
+          <div class="input-wrap">
+            <input id="m0" type="number" step="0.01" inputmode="decimal" placeholder="例如 1.80" />
+            <span class="suffix">%</span>
+          </div>
+        </div>
+        <div class="chips">
+          <button class="btn-chip" type="button" data-ex="growth">成长示例 2.00/1.90/1.80</button>
+          <button class="btn-chip" type="button" data-ex="div">红利示例 1.40/1.50/1.60</button>
+          <button class="btn-chip" type="button" data-ex="eq">边界示例 1.50/1.50/1.50</button>
+        </div>
+        <button id="btnCalc" class="btn-secondary" type="button">计算</button>
+      </div>
+    </div>
+
+    <div id="result">
+      <div id="signalCard" class="signal-card growth">
+        <p class="signal-main" id="signalMain">下月偏 成长</p>
+        <p class="signal-reason" id="signalReason"></p>
+        <p class="signal-advice" id="signalAdvice"></p>
+      </div>
+
+      <div class="chart-box">
+        <div class="chart-title">三月末值对比</div>
+        <div id="barChart"></div>
+      </div>
+
+      <div class="chart-box">
+        <div class="chart-title">近6个月 SHIBOR 3M 走势</div>
+        <div id="trendChart"></div>
+      </div>
+
+      <div class="card calc">
+        <div id="calcFormula"></div>
+        <div class="diff" id="calcDiff"></div>
+        <div class="weak-tip" id="weakTip">⚠️ 信号较弱，接近临界值</div>
+      </div>
+
+      <div class="chart-box">
+        <div class="chart-title">历史轨迹（本地累计，每次获取都会保存）</div>
+        <div id="historyChart"></div>
+        <div id="historyList" class="history-list"></div>
+      </div>
+    </div>
+
+    <details class="rules">
+      <summary>📖 规则说明</summary>
+      <ul>
+        <li>3M：3个月期限 SHIBOR 利率</li>
+        <li>月末：每月最后一个有报价的交易日</li>
+        <li>三月均值：近三个月末值的算术平均</li>
+        <li>本月末值 ≤ 均值 → 下月偏成长</li>
+        <li>本月末值 > 均值 → 下月偏红利</li>
+      </ul>
+    </details>
+
+    <div class="discipline">
+      <h3>执行纪律</h3>
+      <ul>
+        <li>每月只看一次，月中不查看</li>
+        <li>信号不变就不动仓</li>
+        <li>不追新闻，只认数字</li>
+        <li>换仓时点：信号产生后次月首个交易日</li>
+      </ul>
+    </div>
+
+    <footer>
+      数据源：中国货币网 SHIBOR 3M<br />
+      本工具仅供研究参考，不构成任何投资建议。历史回测结果不代表未来收益，投资有风险，决策需谨慎。
+    </footer>
+  </div>
+
+  <div class="toast-wrap" id="toastWrap"></div>
+
+  <script>
+    /* =========================
+     * 状态
+     * ========================= */
+    const CACHE_KEY = "shibor_cache_v1";
+    const HISTORY_KEY = "shibor_history_v1";
+    const MONTH_STORE_KEY = "shibor_month_ends_v1";
+    const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+
+    const state = {
+      monthEnds: [],       // 解析出的月末序列（时间升序）
+      lastFetchAt: null,
+      fromCache: false,
+      currentSignal: null,
+    };
+
+    let barChart, trendChart, historyChart;
+
+    /**
+     * 内联兜底 mock：最近约 12 个月的交易日样例（含月末）。
+     * 定期更新方法见页底注释 / 启动说明。
+     */
+    const INLINE_MOCK_RECORDS = [
+      { date: "2025-12-01", rate: 1.72 }, { date: "2025-12-15", rate: 1.70 }, { date: "2025-12-31", rate: 1.68 },
+      { date: "2026-01-05", rate: 1.67 }, { date: "2026-01-16", rate: 1.65 }, { date: "2026-01-30", rate: 1.63 },
+      { date: "2026-02-06", rate: 1.62 }, { date: "2026-02-18", rate: 1.60 }, { date: "2026-02-27", rate: 1.58 },
+      { date: "2026-03-04", rate: 1.57 }, { date: "2026-03-17", rate: 1.55 }, { date: "2026-03-31", rate: 1.54 },
+      { date: "2026-04-03", rate: 1.53 }, { date: "2026-04-15", rate: 1.52 }, { date: "2026-04-30", rate: 1.51 },
+      { date: "2026-05-08", rate: 1.50 }, { date: "2026-05-20", rate: 1.49 }, { date: "2026-05-29", rate: 1.48 },
+      { date: "2026-06-05", rate: 1.49 }, { date: "2026-06-18", rate: 1.50 }, { date: "2026-06-30", rate: 1.52 },
+      { date: "2026-07-03", rate: 1.53 }, { date: "2026-07-16", rate: 1.55 }, { date: "2026-07-31", rate: 1.56 },
+      { date: "2026-08-07", rate: 1.57 }, { date: "2026-08-19", rate: 1.58 }, { date: "2026-08-29", rate: 1.59 },
+      { date: "2026-09-04", rate: 1.58 }, { date: "2026-09-17", rate: 1.57 }, { date: "2026-09-30", rate: 1.55 },
+      { date: "2026-10-09", rate: 1.54 }, { date: "2026-10-21", rate: 1.53 }, { date: "2026-10-31", rate: 1.52 },
+      { date: "2026-11-06", rate: 1.53 }, { date: "2026-11-18", rate: 1.54 }, { date: "2026-11-28", rate: 1.56 },
+      { date: "2026-12-01", rate: 1.55 }, { date: "2026-12-02", rate: 1.54 }
+    ];
+
+    /* =========================
+     * 工具函数
+     * ========================= */
+    function pad2(n) { return String(n).padStart(2, "0"); }
+
+    function formatTime(d = new Date()) {
+      return `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+    }
+
+    function formatDate(d = new Date()) {
+      return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+    }
+
+    function addMonths(date, delta) {
+      const d = new Date(date.getTime());
+      d.setMonth(d.getMonth() + delta);
+      return d;
+    }
+
+    function toast(message, type = "success") {
+      const wrap = document.getElementById("toastWrap");
+      const el = document.createElement("div");
+      el.className = `toast ${type}`;
+      el.textContent = message;
+      wrap.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = "0";
+        el.style.transition = "opacity .2s";
+        setTimeout(() => el.remove(), 220);
+      }, 2500);
+    }
+
+    function toNum(v) {
+      if (v === "" || v === null || v === undefined) return NaN;
+      return Number(v);
+    }
+
+    function fmt2(n) {
+      return Number(n).toFixed(2);
+    }
+
+    /* =========================
+     * 核心纯函数
+     * ========================= */
+    /**
+     * 计算风格信号
+     * @returns {{avg:number, signal:'growth'|'dividend', diff:number, signalText:string}}
+     */
+    function calculateSignal(m0, m1, m2) {
+      const avg = (m0 + m1 + m2) / 3;
+      const diff = m0 - avg;
+      // 等号归属偏成长：M0 <= AVG → 成长
+      const signal = m0 <= avg ? "growth" : "dividend";
+      const signalText = signal === "growth" ? "偏成长" : "偏红利";
+      return { avg, signal, diff, signalText };
+    }
+
+    /**
+     * 从日频报价中提取月末值；缺月向前顺延并标记 shifted
+     * @param {{date:string, rate:number}[]} records
+     * @returns {{date:string, rate:number, month:string, shifted:boolean}[]} 时间升序
+     */
+    function extractMonthEnds(records) {
+      if (!Array.isArray(records) || !records.length) return [];
+
+      const cleaned = records
+        .map((r) => ({
+          date: String(r.date).slice(0, 10),
+          rate: Number(r.rate),
+        }))
+        .filter((r) => /^\d{4}-\d{2}-\d{2}$/.test(r.date) && Number.isFinite(r.rate))
+        .sort((a, b) => a.date.localeCompare(b.date));
+
+      if (!cleaned.length) return [];
+
+      // 按月取最大日期
+      const byMonth = new Map();
+      for (const row of cleaned) {
+        const month = row.date.slice(0, 7);
+        const prev = byMonth.get(month);
+        if (!prev || row.date > prev.date) {
+          byMonth.set(month, { date: row.date, rate: row.rate, month, shifted: false });
+        }
+      }
+
+      // 生成从首月到末月的连续月份，缺月向前顺延
+      const first = cleaned[0].date.slice(0, 7);
+      const last = cleaned[cleaned.length - 1].date.slice(0, 7);
+      const months = [];
+      let cur = new Date(`${first}-01T00:00:00`);
+      const end = new Date(`${last}-01T00:00:00`);
+      while (cur <= end) {
+        months.push(`${cur.getFullYear()}-${pad2(cur.getMonth() + 1)}`);
+        cur = addMonths(cur, 1);
+      }
+
+      const result = [];
+      let lastKnown = null;
+      for (const m of months) {
+        if (byMonth.has(m)) {
+          lastKnown = { ...byMonth.get(m), shifted: false };
+          result.push(lastKnown);
+        } else if (lastKnown) {
+          result.push({
+            date: lastKnown.date,
+            rate: lastKnown.rate,
+            month: m,
+            shifted: true,
+          });
+        }
+      }
+      return result;
+    }
+
+    /**
+     * 解析中国货币网/代理返回的多种结构为统一 records
+     */
+    function normalizeApiPayload(payload) {
+      if (!payload) return [];
+      let rows = [];
+      if (Array.isArray(payload)) rows = payload;
+      else if (Array.isArray(payload.records)) rows = payload.records;
+      else if (payload.data && Array.isArray(payload.data.records)) rows = payload.data.records;
+      else if (payload.data && Array.isArray(payload.data)) rows = payload.data;
+      else if (Array.isArray(payload.shiborHisList)) rows = payload.shiborHisList;
+
+      return rows.map((r) => {
+        const date =
+          r.date || r.showDateCN || r.showDate || r.dataDate || r.报价日期 || r.FRDATE || "";
+        const rateRaw =
+          r.rate ?? r.shibor ?? r.SHIBOR ?? r.value ?? r["3M"] ?? r.tenor3M ?? r.报价利率 ?? r.IR;
+        return { date: String(date).slice(0, 10), rate: Number(rateRaw) };
+      }).filter((r) => r.date && Number.isFinite(r.rate));
+    }
+
+    function withTimeout(promise, ms) {
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error("timeout")), ms);
+        promise.then(
+          (v) => { clearTimeout(timer); resolve(v); },
+          (e) => { clearTimeout(timer); reject(e); }
+        );
+      });
+    }
+
+    async function fetchJson(url) {
+      const res = await withTimeout(fetch(url, { method: "GET" }), 8000);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const text = await res.text();
+      try {
+        return JSON.parse(text);
+      } catch (e) {
+        // allorigins 有时包一层 contents
+        throw e;
+      }
+    }
+
+    /**
+     * 多源获取 SHIBOR
+     * @returns {Promise<{success:boolean, data?:object, records?:array, error?:string, source?:string}>}
+     */
+    async function fetchShibor() {
+      const end = new Date();
+      const start = addMonths(end, -6);
+      const startDate = formatDate(start);
+      const endDate = formatDate(end);
+      const source1 =
+        `https://api.chinamoney.com.cn/ags/ms/cm-u-bk-shibor/ShiborHis` +
+        `?lang=CN&startDate=${startDate}&endDate=${endDate}&instm=3M`;
+      const source2 = `https://api.allorigins.win/raw?url=${encodeURIComponent(source1)}`;
+
+      const sources = [
+        { name: "chinamoney", url: source1 },
+        { name: "allorigins", url: source2 },
+        { name: "inline-mock", url: null },
+      ];
+
+      for (const src of sources) {
+        try {
+          let records = [];
+          if (src.name === "inline-mock") {
+            records = INLINE_MOCK_RECORDS.map((x) => ({ ...x }));
+          } else {
+            const payload = await fetchJson(src.url);
+            records = normalizeApiPayload(payload);
+            if (!records.length) throw new Error("empty records");
+          }
+          const monthEnds = extractMonthEnds(records);
+          if (monthEnds.length < 3) throw new Error("month ends < 3");
+          return {
+            success: true,
+            source: src.name,
+            records,
+            monthEnds,
+            data: { startDate, endDate, fetchedAt: new Date().toISOString() },
+          };
+        } catch (err) {
+          console.warn(`[fetchShibor] ${src.name} failed:`, err);
+        }
+      }
+      return { success: false, error: "所有数据源均失败" };
+    }
+
+    /* =========================
+     * 本地存储：缓存 + 历史轨迹
+     * ========================= */
+    function loadCache() {
+      try {
+        return JSON.parse(localStorage.getItem(CACHE_KEY) || "null");
+      } catch {
+        return null;
+      }
+    }
+
+    function saveCache(payload) {
+      localStorage.setItem(CACHE_KEY, JSON.stringify({
+        data: payload,
+        timestamp: Date.now(),
+      }));
+    }
+
+    function loadMonthStore() {
+      try {
+        return JSON.parse(localStorage.getItem(MONTH_STORE_KEY) || "{}");
+      } catch {
+        return {};
+      }
+    }
+
+    function saveMonthStore(map) {
+      localStorage.setItem(MONTH_STORE_KEY, JSON.stringify(map));
+    }
+
+    /** 把月末序列累加进本地轨迹（按 YYYY-MM 合并，同月用最新覆盖） */
+    function mergeMonthEndsIntoStore(monthEnds) {
+      const store = loadMonthStore();
+      for (const item of monthEnds) {
+        store[item.month] = {
+          date: item.date,
+          rate: item.rate,
+          shifted: !!item.shifted,
+          updatedAt: new Date().toISOString(),
+        };
+      }
+      saveMonthStore(store);
+      return store;
+    }
+
+    function loadSignalHistory() {
+      try {
+        return JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]");
+      } catch {
+        return [];
+      }
+    }
+
+    function appendSignalHistory(entry) {
+      const list = loadSignalHistory();
+      list.unshift(entry);
+      // 最多保留 120 条计算记录
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(0, 120)));
+      return list;
+    }
+
+    function monthStoreToSeries() {
+      const store = loadMonthStore();
+      return Object.keys(store)
+        .sort()
+        .map((month) => ({
+          month,
+          date: store[month].date,
+          rate: store[month].rate,
+          shifted: !!store[month].shifted,
+        }));
+    }
+
+    /* =========================
+     * 渲染层
+     * ========================= */
+    function ensureCharts() {
+      if (!barChart) barChart = echarts.init(document.getElementById("barChart"));
+      if (!trendChart) trendChart = echarts.init(document.getElementById("trendChart"));
+      if (!historyChart) historyChart = echarts.init(document.getElementById("historyChart"));
+    }
+
+    function renderBar(m2, m1, m0, avg, signal) {
+      ensureCharts();
+      const vals = [m2, m1, m0];
+      const minY = Math.min(...vals, avg) - 0.2;
+      barChart.setOption({
+        backgroundColor: "transparent",
+        grid: { left: 36, right: 48, top: 36, bottom: 28 },
+        xAxis: {
+          type: "category",
+          data: ["两月前", "上月", "本月"],
+          axisLabel: { color: "#8a94a8" },
+          axisLine: { lineStyle: { color: "#2a3655" } },
+        },
+        yAxis: {
+          type: "value",
+          min: minY,
+          splitLine: { show: false },
+          axisLabel: { color: "#8a94a8", formatter: (v) => fmt2(v) },
+          axisLine: { show: false },
+        },
+        series: [{
+          type: "bar",
+          data: [
+            { value: m2, itemStyle: { color: "#4a5a7a" } },
+            { value: m1, itemStyle: { color: "#4a5a7a" } },
+            { value: m0, itemStyle: { color: "#ffffff" } },
+          ],
+          barWidth: 36,
+          label: {
+            show: true,
+            position: "top",
+            color: "#ffffff",
+            formatter: (p) => `${fmt2(p.value)}%`,
+          },
+          markLine: {
+            symbol: "none",
+            label: {
+              formatter: `三月均值 ${fmt2(avg)}%`,
+              color: "#f0b429",
+              position: "end",
+            },
+            lineStyle: { type: "dashed", color: "#f0b429", width: 1.5 },
+            data: [{ yAxis: avg }],
+          },
+        }],
+      }, true);
+    }
+
+    function renderTrend(monthEndsAsc, signal) {
+      ensureCharts();
+      const last6 = monthEndsAsc.slice(-6);
+      const color = signal === "growth" ? "#2b8cff" : "#f0a828";
+      trendChart.setOption({
+        backgroundColor: "transparent",
+        grid: { left: 40, right: 16, top: 28, bottom: 28 },
+        xAxis: {
+          type: "category",
+          data: last6.map((x) => x.month),
+          axisLabel: { color: "#8a94a8", fontSize: 11 },
+          axisLine: { lineStyle: { color: "#2a3655" } },
+        },
+        yAxis: {
+          type: "value",
+          scale: true,
+          splitLine: { show: false },
+          axisLabel: { color: "#8a94a8", formatter: (v) => fmt2(v) },
+        },
+        series: [{
+          type: "line",
+          data: last6.map((x) => ({
+            value: x.rate,
+            symbol: x.shifted ? "emptyCircle" : "circle",
+            symbolSize: x.shifted ? 10 : 7,
+          })),
+          smooth: true,
+          itemStyle: { color },
+          lineStyle: { color, width: 2.5 },
+          areaStyle: {
+            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+              { offset: 0, color: color + "66" },
+              { offset: 1, color: color + "00" },
+            ]),
+          },
+          label: {
+            show: true,
+            color: "#ffffff",
+            fontSize: 11,
+            formatter: (p) => fmt2(p.value),
+          },
+        }],
+      }, true);
+    }
+
+    function renderHistory() {
+      ensureCharts();
+      const series = monthStoreToSeries();
+      const hist = loadSignalHistory();
+      const listEl = document.getElementById("historyList");
+
+      historyChart.setOption({
+        backgroundColor: "transparent",
+        grid: { left: 40, right: 16, top: 24, bottom: 28 },
+        xAxis: {
+          type: "category",
+          data: series.map((x) => x.month),
+          axisLabel: { color: "#8a94a8", fontSize: 10, rotate: series.length > 8 ? 30 : 0 },
+          axisLine: { lineStyle: { color: "#2a3655" } },
+        },
+        yAxis: {
+          type: "value",
+          scale: true,
+          splitLine: { show: false },
+          axisLabel: { color: "#8a94a8", formatter: (v) => fmt2(v) },
+        },
+        series: [{
+          type: "line",
+          data: series.map((x) => x.rate),
+          smooth: true,
+          showSymbol: true,
+          symbolSize: 6,
+          itemStyle: { color: "#f0b429" },
+          lineStyle: { color: "#f0b429", width: 2 },
+          areaStyle: {
+            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+              { offset: 0, color: "rgba(240,180,41,0.35)" },
+              { offset: 1, color: "rgba(240,180,41,0)" },
+            ]),
+          },
+        }],
+      }, true);
+
+      if (!hist.length) {
+        listEl.innerHTML = "<div>暂无计算记录。每次获取/计算都会追加到这里。</div>";
+        return;
+      }
+      listEl.innerHTML = hist.slice(0, 20).map((h) => {
+        const cls = h.signal === "growth" ? "tag-growth" : "tag-dividend";
+        return `<div class="row">
+          <span>${h.at}</span>
+          <span>M2 ${fmt2(h.m2)} / M1 ${fmt2(h.m1)} / M0 ${fmt2(h.m0)}</span>
+          <span class="${cls}">${h.signalText}</span>
+        </div>`;
+      }).join("");
+    }
+
+    function showResultSection() {
+      const el = document.getElementById("result");
+      el.style.display = "block";
+      // 强制重绘以触发动画
+      requestAnimationFrame(() => {
+        el.classList.add("show");
+        el.scrollIntoView({ behavior: "smooth", block: "start" });
+        setTimeout(() => {
+          ensureCharts();
+          barChart && barChart.resize();
+          trendChart && trendChart.resize();
+          historyChart && historyChart.resize();
+        }, 50);
+      });
+    }
+
+    /**
+     * 用三个月末值渲染整页结果，并写入历史
+     */
+    function applySignal(m0, m1, m2, monthEndsAsc, meta = {}) {
+      const { avg, signal, diff, signalText } = calculateSignal(m0, m1, m2);
+      state.currentSignal = signal;
+
+      const card = document.getElementById("signalCard");
+      card.className = `signal-card ${signal}`;
+      document.getElementById("signalMain").textContent =
+        signal === "growth" ? "下月偏 成长" : "下月偏 红利";
+      const cmp = m0 <= avg ? "≤" : ">";
+      document.getElementById("signalReason").textContent =
+        `本月末值 ${fmt2(m0)}% ${cmp} 均值 ${fmt2(avg)}%`;
+      document.getElementById("signalAdvice").textContent =
+        signal === "growth"
+          ? "建议配置：成长风格基金/ETF"
+          : "建议配置：红利风格基金/ETF";
+
+      document.getElementById("calcFormula").textContent =
+        `(${fmt2(m2)} + ${fmt2(m1)} + ${fmt2(m0)}) ÷ 3 = ${fmt2(avg)}`;
+      const sign = diff >= 0 ? "+" : "−";
+      document.getElementById("calcDiff").textContent =
+        `本月末值 ${fmt2(m0)}% − 均值 ${fmt2(avg)}% = ${sign}${fmt2(Math.abs(diff))}%`;
+      document.getElementById("weakTip").style.display =
+        Math.abs(diff) < 0.05 ? "block" : "none";
+
+      // 写入输入框，便于核对
+      document.getElementById("m2").value = fmt2(m2);
+      document.getElementById("m1").value = fmt2(m1);
+      document.getElementById("m0").value = fmt2(m0);
+
+      const ends = monthEndsAsc && monthEndsAsc.length
+        ? monthEndsAsc
+        : [
+            { month: "M2", date: "", rate: m2, shifted: false },
+            { month: "M1", date: "", rate: m1, shifted: false },
+            { month: "M0", date: "", rate: m0, shifted: false },
+          ];
+
+      // 缓存恢复只渲染，不重复记账；真正获取/计算才写入轨迹
+      if (!meta.skipPersist) {
+        if (monthEndsAsc && monthEndsAsc.length) {
+          mergeMonthEndsIntoStore(monthEndsAsc);
+        }
+        appendSignalHistory({
+          at: new Date().toLocaleString("zh-CN", { hour12: false }),
+          m0, m1, m2, avg, signal, signalText,
+          source: meta.source || "manual",
+        });
+      }
+
+      renderBar(m2, m1, m0, avg, signal);
+      renderTrend(ends, signal);
+      renderHistory();
+      showResultSection();
+
+      if (meta.note) toast(meta.note, "warn");
+    }
+
+    function setFetchLoading(loading) {
+      const btn = document.getElementById("btnFetch");
+      btn.disabled = loading;
+      btn.classList.toggle("loading", loading);
+      btn.querySelector(".btn-text").textContent = loading ? "获取中..." : "🔄 获取最新数据";
+    }
+
+    function openManual(open = true) {
+      document.getElementById("manualPanel").classList.toggle("open", open);
+    }
+
+    function validateInputs(m0, m1, m2) {
+      if (![m0, m1, m2].every((v) => Number.isFinite(v))) {
+        toast("请填写完整的三个月末值", "error");
+        return false;
+      }
+      if (![m0, m1, m2].every((v) => v >= 0.5 && v <= 6)) {
+        toast("请输入 0.5 ~ 6 之间的利率值", "error");
+        return false;
+      }
+      return true;
+    }
+
+    function pickLatestThree(monthEndsAsc) {
+      if (!monthEndsAsc || monthEndsAsc.length < 3) return null;
+      const last3 = monthEndsAsc.slice(-3);
+      // M2, M1, M0
+      return {
+        m2: last3[0].rate,
+        m1: last3[1].rate,
+        m0: last3[2].rate,
+        last3,
+      };
+    }
+
+    function detectCurrentMonthIncomplete(monthEndsAsc) {
+      if (!monthEndsAsc.length) return false;
+      const now = new Date();
+      const thisMonth = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}`;
+      const last = monthEndsAsc[monthEndsAsc.length - 1];
+      // 若最新月末不属于本月，提示本月末尚未生成
+      return last.month !== thisMonth;
+    }
+
+    async function handleFetchLatest() {
+      setFetchLoading(true);
+      try {
+        const result = await fetchShibor();
+        if (!result.success) {
+          toast("自动获取失败，请手动填写下方数据", "error");
+          openManual(true);
+          return;
+        }
+
+        state.monthEnds = result.monthEnds;
+        state.lastFetchAt = new Date();
+        state.fromCache = false;
+
+        const picked = pickLatestThree(result.monthEnds);
+        if (!picked) {
+          toast("历史数据不足，请手动补充", "error");
+          openManual(true);
+          return;
+        }
+
+        saveCache({
+          monthEnds: result.monthEnds,
+          records: result.records,
+          source: result.source,
+          picked,
+        });
+
+        document.getElementById("updateTime").textContent =
+          `更新于 ${formatTime(state.lastFetchAt)} · ${result.source}`;
+        document.getElementById("cacheBanner").classList.remove("show");
+
+        const notes = [];
+        if (result.source === "inline-mock") {
+          notes.push("当前使用内联兜底数据，请择机更新");
+        }
+        if (detectCurrentMonthIncomplete(result.monthEnds)) {
+          notes.push("本月末数据未生成，当前显示的是截至上月的数据");
+        }
+
+        applySignal(picked.m0, picked.m1, picked.m2, result.monthEnds, {
+          source: result.source,
+          note: notes[0],
+        });
+        toast(`数据获取成功 · 更新于 ${formatTime(state.lastFetchAt)}`, "success");
+        if (notes[1]) toast(notes[1], "warn");
+      } finally {
+        setFetchLoading(false);
+      }
+    }
+
+    function handleManualCalc() {
+      const m2 = toNum(document.getElementById("m2").value);
+      const m1 = toNum(document.getElementById("m1").value);
+      const m0 = toNum(document.getElementById("m0").value);
+      if (!validateInputs(m0, m1, m2)) return;
+
+      // 手动计算时，把三点并入近端走势
+      const now = new Date();
+      const m0Month = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}`;
+      const m1MonthDate = addMonths(now, -1);
+      const m2MonthDate = addMonths(now, -2);
+      const synthetic = [
+        { month: `${m2MonthDate.getFullYear()}-${pad2(m2MonthDate.getMonth() + 1)}`, date: formatDate(m2MonthDate), rate: m2, shifted: false },
+        { month: `${m1MonthDate.getFullYear()}-${pad2(m1MonthDate.getMonth() + 1)}`, date: formatDate(m1MonthDate), rate: m1, shifted: false },
+        { month: m0Month, date: formatDate(now), rate: m0, shifted: false },
+      ];
+      applySignal(m0, m1, m2, synthetic, { source: "manual" });
+      toast("计算完成", "success");
+    }
+
+    function restoreFromCacheIfAny() {
+      const cache = loadCache();
+      const banner = document.getElementById("cacheBanner");
+      if (!cache || !cache.data || !cache.timestamp) {
+        // 即便没有缓存，也渲染已有历史轨迹图
+        if (monthStoreToSeries().length) {
+          ensureCharts();
+          renderHistory();
+          document.getElementById("result").style.display = "block";
+          document.getElementById("result").classList.add("show");
+        }
+        return;
+      }
+
+      const age = Date.now() - cache.timestamp;
+      const hours = Math.max(1, Math.round(age / 3600000));
+      banner.classList.add("show");
+      if (age > CACHE_TTL_MS) {
+        banner.classList.add("expired");
+        banner.textContent = `⚠️ 缓存已超过 24 小时（约 ${hours} 小时前），数据可能过期 · 建议点击「获取最新数据」`;
+      } else {
+        banner.classList.remove("expired");
+        banner.textContent = `📌 显示缓存数据（${hours} 小时前）· 点击获取最新`;
+      }
+
+      const { monthEnds, picked, source } = cache.data;
+      if (!picked) return;
+      state.monthEnds = monthEnds || [];
+      state.fromCache = true;
+      document.getElementById("updateTime").textContent =
+        `缓存 · ${new Date(cache.timestamp).toLocaleString("zh-CN", { hour12: false })}`;
+      applySignal(picked.m0, picked.m1, picked.m2, monthEnds || [], {
+        source: source || "cache",
+        skipPersist: true,
+      });
+    }
+
+    /* =========================
+     * 事件绑定
+     * ========================= */
+    document.getElementById("btnFetch").addEventListener("click", handleFetchLatest);
+    document.getElementById("btnManualToggle").addEventListener("click", () => {
+      const panel = document.getElementById("manualPanel");
+      openManual(!panel.classList.contains("open"));
+    });
+    document.getElementById("btnCalc").addEventListener("click", handleManualCalc);
+
+    document.querySelectorAll(".btn-chip").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const map = {
+          growth: [2.0, 1.9, 1.8],
+          div: [1.4, 1.5, 1.6],
+          eq: [1.5, 1.5, 1.5],
+        };
+        const vals = map[btn.dataset.ex];
+        if (!vals) return;
+        document.getElementById("m2").value = fmt2(vals[0]);
+        document.getElementById("m1").value = fmt2(vals[1]);
+        document.getElementById("m0").value = fmt2(vals[2]);
+      });
+    });
+
+    // 非数字拦截：number 输入本身限制，额外挡住非法粘贴后的 NaN 展示
+    ["m0", "m1", "m2"].forEach((id) => {
+      document.getElementById(id).addEventListener("input", (e) => {
+        const v = e.target.value;
+        if (v === "") return;
+        if (!/^-?\d*(\.\d*)?$/.test(v)) {
+          e.target.value = v.replace(/[^\d.]/g, "");
+        }
+      });
+    });
+
+    window.addEventListener("resize", () => {
+      barChart && barChart.resize();
+      trendChart && trendChart.resize();
+      historyChart && historyChart.resize();
+    });
+
+    // 启动：优先恢复缓存与历史轨迹
+    restoreFromCacheIfAny();
+
+    /*
+     * =========================
+     * 如何定期更新内联兜底数据 INLINE_MOCK_RECORDS
+     * =========================
+     * 1) 每月初从中国货币网导出 SHIBOR 3M 近一年历史（或抓包 API）。
+     * 2) 整理为 [{date:'YYYY-MM-DD', rate:1.23}, ...]，保证每月至少 1 条，最好含月末日。
+     * 3) 替换本文件中的 INLINE_MOCK_RECORDS 数组。
+     * 4) 同步更新同目录 shibor-mock.json，便于对照。
+     * 5) 浏览器强制刷新（Ctrl+F5）。本地历史轨迹在 localStorage，不会被覆盖清空。
+     */
+  </script>
+</body>
+</html>
