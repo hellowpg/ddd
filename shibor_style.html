@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
-  <title>SHIBOR 3M 风格切换助手</title>
+  <title>双因子风格轮动助手 · SHIBOR + 利差</title>
   <script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
   <style>
     :root {
@@ -216,6 +216,7 @@
       padding: 0 8px 6px;
     }
     #barChart { width: 100%; height: 240px; }
+    #spreadChart { width: 100%; height: 220px; }
     #trendChart, #historyChart { width: 100%; height: 200px; }
 
     .calc {
@@ -341,8 +342,8 @@
 </head>
 <body>
   <div class="app">
-    <h1>SHIBOR 3M 风格切换助手</h1>
-    <p class="subtitle">每月只看一次 · 信号不变就不动</p>
+    <h1>双因子风格轮动助手</h1>
+    <p class="subtitle">SHIBOR 3M + 红利-国债利差 · 两票一致才换仓</p>
 
     <div id="cacheBanner" class="cache-banner"></div>
 
@@ -383,7 +384,29 @@
           <button class="btn-chip" type="button" data-ex="div">红利示例 1.40/1.50/1.60</button>
           <button class="btn-chip" type="button" data-ex="eq">边界示例 1.50/1.50/1.50</button>
         </div>
-        <button id="btnCalc" class="btn-secondary" type="button">计算</button>
+
+        <div class="field" style="margin-top:14px">
+          <label>因子B · 当前红利-国债利差</label>
+          <div class="input-wrap">
+            <input id="spreadNow" type="number" step="0.01" inputmode="decimal" placeholder="例如 2.10" />
+            <span class="suffix">%</span>
+          </div>
+        </div>
+        <div class="field">
+          <label>因子B · 历史利差序列（每月一个，逗号或换行；用于 30/70 分位）</label>
+          <textarea id="spreadHist" rows="4" style="width:100%;background:#121a2e;border:1px solid #2a3655;border-radius:10px;color:#fff;padding:10px;font-size:13px;resize:vertical" placeholder="1.2, 1.5, 1.8, ..."></textarea>
+        </div>
+        <div class="chips">
+          <button class="btn-chip" type="button" id="btnFillSpreadMock">填入利差示例历史</button>
+        </div>
+        <div class="field">
+          <label>上一期仓位（打架/死区时沿用）</label>
+          <select id="prevSignal" style="width:100%;height:40px;background:#121a2e;border:1px solid #2a3655;border-radius:10px;color:#fff;padding:0 10px">
+            <option value="growth">偏成长</option>
+            <option value="dividend">偏红利</option>
+          </select>
+        </div>
+        <button id="btnCalc" class="btn-secondary" type="button">计算双因子信号</button>
       </div>
     </div>
 
@@ -394,9 +417,20 @@
         <p class="signal-advice" id="signalAdvice"></p>
       </div>
 
+      <div class="card" id="dualVotes" style="font-size:13px;line-height:1.7;color:var(--muted)">
+        <div id="voteALine"></div>
+        <div id="voteBLine"></div>
+        <div id="combineLine" style="color:var(--text);margin-top:6px;font-weight:600"></div>
+      </div>
+
       <div class="chart-box">
-        <div class="chart-title">三月末值对比</div>
+        <div class="chart-title">因子A · 三月末值对比（边界：AVG / 死区 AVG±0.05）</div>
         <div id="barChart"></div>
+      </div>
+
+      <div class="chart-box">
+        <div class="chart-title">因子B · 红利-国债利差（边界：历史 P30 / P70）</div>
+        <div id="spreadChart"></div>
       </div>
 
       <div class="chart-box">
@@ -407,7 +441,7 @@
       <div class="card calc">
         <div id="calcFormula"></div>
         <div class="diff" id="calcDiff"></div>
-        <div class="weak-tip" id="weakTip">⚠️ 信号较弱，接近临界值</div>
+        <div class="weak-tip" id="weakTip">⚠️ 因子A死区：|差值| &lt; 0.05，弃权并沿用上一期</div>
       </div>
 
       <div class="chart-box">
@@ -418,13 +452,14 @@
     </div>
 
     <details class="rules">
-      <summary>📖 规则说明</summary>
+      <summary>📖 双因子规则说明</summary>
       <ul>
-        <li>3M：3个月期限 SHIBOR 利率</li>
-        <li>月末：每月最后一个有报价的交易日</li>
-        <li>三月均值：近三个月末值的算术平均</li>
-        <li>本月末值 ≤ 均值 → 下月偏成长</li>
-        <li>本月末值 > 均值 → 下月偏红利</li>
+        <li><b>因子A（SHIBOR 3M）</b>：本月末值 ≤ 三月均值 → 成长票；&gt; 均值 → 红利票</li>
+        <li><b>死区</b>：|本月末值 − 三月均值| &lt; 0.05 → 因子A弃权，沿用上一期仓位</li>
+        <li><b>因子B（红利-国债利差）</b>：利差 ≥ 历史70分位 → 红利票；≤ 30分位 → 成长票；中间带弃权</li>
+        <li><b>合成</b>：两票一致 → 执行；两票打架 → 维持上一期仓位（不换手）</li>
+        <li>单边有票、另一边弃权 → 跟随有票一侧；双侧弃权 → 维持上一期</li>
+        <li>等号归属成长（M0 ≤ AVG 走成长）</li>
       </ul>
     </details>
 
@@ -453,7 +488,10 @@
     const CACHE_KEY = "shibor_cache_v1";
     const HISTORY_KEY = "shibor_history_v1";
     const MONTH_STORE_KEY = "shibor_month_ends_v1";
+    const PREV_SIGNAL_KEY = "shibor_prev_signal_v1";
+    const SPREAD_STORE_KEY = "shibor_spread_store_v1";
     const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+    const DEAD_ZONE = 0.05;
 
     const state = {
       monthEnds: [],       // 解析出的月末序列（时间升序）
@@ -462,7 +500,15 @@
       currentSignal: null,
     };
 
-    let barChart, trendChart, historyChart;
+    /** 红利-国债利差历史样例（%），仅作分位计算兜底 */
+    const INLINE_MOCK_SPREADS = [
+      1.15, 1.22, 1.30, 1.28, 1.35, 1.42, 1.50, 1.48, 1.55, 1.62,
+      1.70, 1.68, 1.75, 1.82, 1.90, 1.88, 1.95, 2.05, 2.12, 2.08,
+      2.00, 1.92, 1.85, 1.78, 1.72, 1.80, 1.88, 1.96, 2.05, 2.15,
+      2.22, 2.18, 2.10, 2.02, 1.95, 1.88
+    ];
+
+    let barChart, spreadChart, trendChart, historyChart;
 
     /**
      * 内联兜底 mock：最近约 12 个月的交易日样例（含月末）。
@@ -526,19 +572,178 @@
     }
 
     /* =========================
-     * 核心纯函数
+     * 核心纯函数：双因子风格轮动
      * ========================= */
+    function signalTextOf(signal) {
+      if (signal === "growth") return "偏成长";
+      if (signal === "dividend") return "偏红利";
+      return "弃权/观望";
+    }
+
+    function percentile(values, p) {
+      if (!values || !values.length) return 0;
+      const s = [...values].map(Number).filter(Number.isFinite).sort((a, b) => a - b);
+      if (!s.length) return 0;
+      return s[Math.floor(p * (s.length - 1))];
+    }
+
     /**
-     * 计算风格信号
-     * @returns {{avg:number, signal:'growth'|'dividend', diff:number, signalText:string}}
+     * 因子A：SHIBOR 3M
+     * 死区 |diff|<0.05 → vote=null（弃权）
+     * 否则 M0<=AVG → growth；M0>AVG → dividend
      */
-    function calculateSignal(m0, m1, m2) {
+    function calculateFactorA(m0, m1, m2) {
       const avg = (m0 + m1 + m2) / 3;
       const diff = m0 - avg;
-      // 等号归属偏成长：M0 <= AVG → 成长
-      const signal = m0 <= avg ? "growth" : "dividend";
-      const signalText = signal === "growth" ? "偏成长" : "偏红利";
-      return { avg, signal, diff, signalText };
+      if (Math.abs(diff) < DEAD_ZONE) {
+        return { avg, diff, vote: null, abstain: true, reason: "死区弃权" };
+      }
+      const vote = m0 <= avg ? "growth" : "dividend";
+      return { avg, diff, vote, abstain: false, reason: vote === "growth" ? "M0≤AVG" : "M0>AVG" };
+    }
+
+    /**
+     * 因子B：红利-国债利差相对历史分位
+     * >=p70 → dividend；<=p30 → growth；中间 → 弃权
+     */
+    function calculateFactorB(spread, histSpreads) {
+      const hist = (histSpreads || []).map(Number).filter(Number.isFinite);
+      const p30 = percentile(hist, 0.3);
+      const p70 = percentile(hist, 0.7);
+      let vote = null;
+      let reason = "中间带弃权";
+      if (hist.length < 3) {
+        return { vote: null, abstain: true, p30, p70, reason: "历史利差不足3点", spread };
+      }
+      if (spread >= p70) {
+        vote = "dividend";
+        reason = `利差≥P70(${fmt2(p70)})`;
+      } else if (spread <= p30) {
+        vote = "growth";
+        reason = `利差≤P30(${fmt2(p30)})`;
+      }
+      return { vote, abstain: vote === null, p30, p70, reason, spread };
+    }
+
+    /**
+     * 合成：一致执行；打架维持上一期；单边有票跟单边；双侧弃权维持上一期
+     * 因子A死区弃权时，其有效票记为上一期仓位（沿用上一期）
+     */
+    function combineVotes(voteA, voteB, prevSignal) {
+      const effectiveA = voteA == null ? (prevSignal || null) : voteA;
+      const a = effectiveA;
+      const b = voteB;
+
+      if (a && b) {
+        if (a === b) {
+          return {
+            signal: a,
+            held: false,
+            mode: "agree",
+            detail: "两票一致 → 执行",
+            effectiveA,
+          };
+        }
+        return {
+          signal: prevSignal || a,
+          held: true,
+          mode: "conflict",
+          detail: "两票打架 → 维持上一期仓位",
+          effectiveA,
+        };
+      }
+      if (a && !b) {
+        return {
+          signal: a,
+          held: voteA == null,
+          mode: "a_only",
+          detail: voteA == null ? "因子A死区，沿用上一期；因子B弃权" : "仅因子A有票",
+          effectiveA,
+        };
+      }
+      if (!a && b) {
+        return {
+          signal: b,
+          held: false,
+          mode: "b_only",
+          detail: "仅因子B有票",
+          effectiveA,
+        };
+      }
+      return {
+        signal: prevSignal || "growth",
+        held: true,
+        mode: "both_abstain",
+        detail: "双侧弃权 → 维持上一期仓位",
+        effectiveA,
+      };
+    }
+
+    /**
+     * 双因子总计算
+     * @returns 完整结果，含最终 signal
+     */
+    function calculateDualSignal(m0, m1, m2, spread, histSpreads, prevSignal) {
+      const fa = calculateFactorA(m0, m1, m2);
+      const fb = calculateFactorB(spread, histSpreads);
+      const comb = combineVotes(fa.vote, fb.vote, prevSignal);
+      return {
+        avg: fa.avg,
+        diff: fa.diff,
+        factorA: fa,
+        factorB: fb,
+        ...comb,
+        signalText: signalTextOf(comb.signal),
+        // 兼容旧字段
+        signal: comb.signal,
+      };
+    }
+
+    /** @deprecated 保留给单因子场景；内部走双因子时请用 calculateDualSignal */
+    function calculateSignal(m0, m1, m2) {
+      const fa = calculateFactorA(m0, m1, m2);
+      const signal = fa.vote || "growth";
+      return {
+        avg: fa.avg,
+        diff: fa.diff,
+        signal,
+        signalText: signalTextOf(signal),
+        abstain: fa.abstain,
+      };
+    }
+
+    function parseSpreadHistText(text) {
+      return String(text || "")
+        .split(/[\s,;，；]+/)
+        .map((x) => Number(x))
+        .filter((x) => Number.isFinite(x));
+    }
+
+    function loadPrevSignal() {
+      const v = localStorage.getItem(PREV_SIGNAL_KEY);
+      return v === "dividend" ? "dividend" : "growth";
+    }
+
+    function savePrevSignal(signal) {
+      if (signal === "growth" || signal === "dividend") {
+        localStorage.setItem(PREV_SIGNAL_KEY, signal);
+      }
+    }
+
+    function loadSpreadStore() {
+      try {
+        return JSON.parse(localStorage.getItem(SPREAD_STORE_KEY) || "null");
+      } catch {
+        return null;
+      }
+    }
+
+    function saveSpreadStore(spreadNow, hist) {
+      localStorage.setItem(SPREAD_STORE_KEY, JSON.stringify({
+        spreadNow,
+        hist,
+        updatedAt: Date.now(),
+      }));
     }
 
     /**
@@ -765,6 +970,7 @@
      * ========================= */
     function ensureCharts() {
       if (!barChart) barChart = echarts.init(document.getElementById("barChart"));
+      if (!spreadChart) spreadChart = echarts.init(document.getElementById("spreadChart"));
       if (!trendChart) trendChart = echarts.init(document.getElementById("trendChart"));
       if (!historyChart) historyChart = echarts.init(document.getElementById("historyChart"));
     }
@@ -772,10 +978,12 @@
     function renderBar(m2, m1, m0, avg, signal) {
       ensureCharts();
       const vals = [m2, m1, m0];
-      const minY = Math.min(...vals, avg) - 0.2;
+      const deadHi = avg + DEAD_ZONE;
+      const deadLo = avg - DEAD_ZONE;
+      const minY = Math.min(...vals, deadLo) - 0.15;
       barChart.setOption({
         backgroundColor: "transparent",
-        grid: { left: 36, right: 48, top: 36, bottom: 28 },
+        grid: { left: 36, right: 56, top: 36, bottom: 28 },
         xAxis: {
           type: "category",
           data: ["两月前", "上月", "本月"],
@@ -805,13 +1013,82 @@
           },
           markLine: {
             symbol: "none",
-            label: {
-              formatter: `三月均值 ${fmt2(avg)}%`,
-              color: "#f0b429",
-              position: "end",
-            },
-            lineStyle: { type: "dashed", color: "#f0b429", width: 1.5 },
-            data: [{ yAxis: avg }],
+            data: [
+              {
+                yAxis: avg,
+                label: { formatter: `AVG ${fmt2(avg)}%`, color: "#f0b429", position: "end" },
+                lineStyle: { type: "dashed", color: "#f0b429", width: 1.5 },
+              },
+              {
+                yAxis: deadHi,
+                label: { formatter: `死区+ ${fmt2(deadHi)}%`, color: "#c9a227", position: "end" },
+                lineStyle: { type: "dotted", color: "rgba(240,180,41,0.7)", width: 1 },
+              },
+              {
+                yAxis: deadLo,
+                label: { formatter: `死区- ${fmt2(deadLo)}%`, color: "#c9a227", position: "end" },
+                lineStyle: { type: "dotted", color: "rgba(240,180,41,0.7)", width: 1 },
+              },
+            ],
+          },
+        }],
+      }, true);
+    }
+
+    function renderSpreadChart(histSpreads, spreadNow, p30, p70) {
+      ensureCharts();
+      const hist = (histSpreads || []).map(Number).filter(Number.isFinite);
+      if (!hist.length) return;
+      const labels = hist.map((_, i) => `T-${hist.length - i}`);
+      labels[labels.length - 1] = "最新";
+      const cur = Number.isFinite(spreadNow) ? spreadNow : hist[hist.length - 1];
+      // 用最新点覆盖最后一位，便于对齐当前利差
+      const data = hist.slice();
+      data[data.length - 1] = cur;
+      const minY = Math.min(...data, p30) - 0.15;
+      spreadChart.setOption({
+        backgroundColor: "transparent",
+        grid: { left: 40, right: 56, top: 28, bottom: 28 },
+        xAxis: {
+          type: "category",
+          data: labels,
+          axisLabel: { color: "#8a94a8", fontSize: 10 },
+          axisLine: { lineStyle: { color: "#2a3655" } },
+        },
+        yAxis: {
+          type: "value",
+          min: minY,
+          scale: true,
+          splitLine: { show: false },
+          axisLabel: { color: "#8a94a8", formatter: (v) => fmt2(v) },
+        },
+        series: [{
+          type: "line",
+          data,
+          smooth: true,
+          symbolSize: 5,
+          itemStyle: { color: "#f0b429" },
+          lineStyle: { color: "#f0b429", width: 2 },
+          areaStyle: {
+            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+              { offset: 0, color: "rgba(240,180,41,0.35)" },
+              { offset: 1, color: "rgba(240,180,41,0)" },
+            ]),
+          },
+          markLine: {
+            symbol: "none",
+            data: [
+              {
+                yAxis: p70,
+                label: { formatter: `P70 ${fmt2(p70)}%`, color: "#e85d4c", position: "end" },
+                lineStyle: { type: "dashed", color: "#e85d4c", width: 1.5 },
+              },
+              {
+                yAxis: p30,
+                label: { formatter: `P30 ${fmt2(p30)}%`, color: "#3db88c", position: "end" },
+                lineStyle: { type: "dashed", color: "#3db88c", width: 1.5 },
+              },
+            ],
           },
         }],
       }, true);
@@ -906,10 +1183,11 @@
       }
       listEl.innerHTML = hist.slice(0, 20).map((h) => {
         const cls = h.signal === "growth" ? "tag-growth" : "tag-dividend";
+        const dualHint = h.detail ? ` · ${h.detail}` : "";
         return `<div class="row">
           <span>${h.at}</span>
-          <span>M2 ${fmt2(h.m2)} / M1 ${fmt2(h.m1)} / M0 ${fmt2(h.m0)}</span>
-          <span class="${cls}">${h.signalText}</span>
+          <span>A:${signalTextOf(h.voteA)} / B:${signalTextOf(h.voteB)}</span>
+          <span class="${cls}">${h.signalText}${h.held ? "(持)" : ""}${dualHint}</span>
         </div>`;
       }).join("");
     }
@@ -924,30 +1202,63 @@
         setTimeout(() => {
           ensureCharts();
           barChart && barChart.resize();
+          spreadChart && spreadChart.resize();
           trendChart && trendChart.resize();
           historyChart && historyChart.resize();
         }, 50);
       });
     }
 
+    function readDualInputs() {
+      let spread = toNum(document.getElementById("spreadNow").value);
+      let hist = parseSpreadHistText(document.getElementById("spreadHist").value);
+      if (!Number.isFinite(spread)) {
+        const stored = loadSpreadStore();
+        if (stored && Number.isFinite(stored.spreadNow)) spread = stored.spreadNow;
+        else spread = INLINE_MOCK_SPREADS[INLINE_MOCK_SPREADS.length - 1];
+      }
+      if (hist.length < 3) {
+        const stored = loadSpreadStore();
+        if (stored && Array.isArray(stored.hist) && stored.hist.length >= 3) hist = stored.hist;
+        else hist = INLINE_MOCK_SPREADS.slice();
+      }
+      const prevSel = document.getElementById("prevSignal").value;
+      const prevSignal = prevSel === "dividend" ? "dividend" : loadPrevSignal();
+      return { spread, hist, prevSignal };
+    }
+
     /**
-     * 用三个月末值渲染整页结果，并写入历史
+     * 用双因子规则渲染整页结果，并写入历史
      */
     function applySignal(m0, m1, m2, monthEndsAsc, meta = {}) {
-      const { avg, signal, diff, signalText } = calculateSignal(m0, m1, m2);
+      const { spread, hist, prevSignal } = meta.dual
+        || readDualInputs();
+      const dual = calculateDualSignal(m0, m1, m2, spread, hist, prevSignal);
+      const { avg, signal, diff, signalText, factorA, factorB, held, detail, effectiveA } = dual;
       state.currentSignal = signal;
 
       const card = document.getElementById("signalCard");
       card.className = `signal-card ${signal}`;
+      const holdTag = held ? "（维持）" : "";
       document.getElementById("signalMain").textContent =
-        signal === "growth" ? "下月偏 成长" : "下月偏 红利";
+        signal === "growth" ? `下月偏 成长${holdTag}` : `下月偏 红利${holdTag}`;
+
       const cmp = m0 <= avg ? "≤" : ">";
       document.getElementById("signalReason").textContent =
-        `本月末值 ${fmt2(m0)}% ${cmp} 均值 ${fmt2(avg)}%`;
+        `因子A：本月末值 ${fmt2(m0)}% ${cmp} 均值 ${fmt2(avg)}%` +
+        (factorA.abstain ? "（死区弃权）" : "");
       document.getElementById("signalAdvice").textContent =
         signal === "growth"
           ? "建议配置：成长风格基金/ETF"
           : "建议配置：红利风格基金/ETF";
+
+      document.getElementById("voteALine").textContent =
+        `因子A（利率）：${factorA.abstain ? "弃权→沿用 " + signalTextOf(effectiveA) : signalTextOf(factorA.vote)} · ${factorA.reason}`;
+      document.getElementById("voteBLine").textContent =
+        `因子B（利差 ${fmt2(spread)}%）：${signalTextOf(factorB.vote)} · ${factorB.reason}` +
+        ` · P30=${fmt2(factorB.p30)} / P70=${fmt2(factorB.p70)}`;
+      document.getElementById("combineLine").textContent =
+        `合成：${detail} → ${signalText}`;
 
       document.getElementById("calcFormula").textContent =
         `(${fmt2(m2)} + ${fmt2(m1)} + ${fmt2(m0)}) ÷ 3 = ${fmt2(avg)}`;
@@ -955,12 +1266,17 @@
       document.getElementById("calcDiff").textContent =
         `本月末值 ${fmt2(m0)}% − 均值 ${fmt2(avg)}% = ${sign}${fmt2(Math.abs(diff))}%`;
       document.getElementById("weakTip").style.display =
-        Math.abs(diff) < 0.05 ? "block" : "none";
+        factorA.abstain ? "block" : "none";
 
       // 写入输入框，便于核对
       document.getElementById("m2").value = fmt2(m2);
       document.getElementById("m1").value = fmt2(m1);
       document.getElementById("m0").value = fmt2(m0);
+      document.getElementById("spreadNow").value = fmt2(spread);
+      if (!document.getElementById("spreadHist").value.trim()) {
+        document.getElementById("spreadHist").value = hist.map((x) => fmt2(x)).join(", ");
+      }
+      document.getElementById("prevSignal").value = prevSignal;
 
       const ends = monthEndsAsc && monthEndsAsc.length
         ? monthEndsAsc
@@ -975,14 +1291,21 @@
         if (monthEndsAsc && monthEndsAsc.length) {
           mergeMonthEndsIntoStore(monthEndsAsc);
         }
+        saveSpreadStore(spread, hist);
+        savePrevSignal(signal);
+        document.getElementById("prevSignal").value = signal;
         appendSignalHistory({
           at: new Date().toLocaleString("zh-CN", { hour12: false }),
           m0, m1, m2, avg, signal, signalText,
+          spread, p30: factorB.p30, p70: factorB.p70,
+          voteA: factorA.vote, voteB: factorB.vote,
+          held, detail,
           source: meta.source || "manual",
         });
       }
 
       renderBar(m2, m1, m0, avg, signal);
+      renderSpreadChart(hist, spread, factorB.p30, factorB.p70);
       renderTrend(ends, signal);
       renderHistory();
       showResultSection();
@@ -1091,6 +1414,17 @@
       const m0 = toNum(document.getElementById("m0").value);
       if (!validateInputs(m0, m1, m2)) return;
 
+      const spread = toNum(document.getElementById("spreadNow").value);
+      let hist = parseSpreadHistText(document.getElementById("spreadHist").value);
+      if (!Number.isFinite(spread)) {
+        toast("请填写当前红利-国债利差", "error");
+        return;
+      }
+      if (hist.length < 3) {
+        toast("历史利差至少需要 3 个点以计算分位", "error");
+        return;
+      }
+
       // 手动计算时，把三点并入近端走势
       const now = new Date();
       const m0Month = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}`;
@@ -1101,8 +1435,14 @@
         { month: `${m1MonthDate.getFullYear()}-${pad2(m1MonthDate.getMonth() + 1)}`, date: formatDate(m1MonthDate), rate: m1, shifted: false },
         { month: m0Month, date: formatDate(now), rate: m0, shifted: false },
       ];
-      applySignal(m0, m1, m2, synthetic, { source: "manual" });
-      toast("计算完成", "success");
+      const prevSignal = document.getElementById("prevSignal").value === "dividend"
+        ? "dividend"
+        : "growth";
+      applySignal(m0, m1, m2, synthetic, {
+        source: "manual",
+        dual: { spread, hist, prevSignal },
+      });
+      toast("双因子计算完成", "success");
     }
 
     function restoreFromCacheIfAny() {
@@ -1152,6 +1492,12 @@
     });
     document.getElementById("btnCalc").addEventListener("click", handleManualCalc);
 
+    document.getElementById("btnFillSpreadMock").addEventListener("click", () => {
+      document.getElementById("spreadHist").value = INLINE_MOCK_SPREADS.map((x) => fmt2(x)).join(", ");
+      document.getElementById("spreadNow").value = fmt2(INLINE_MOCK_SPREADS[INLINE_MOCK_SPREADS.length - 1]);
+      toast("已填入利差示例", "success");
+    });
+
     document.querySelectorAll(".btn-chip").forEach((btn) => {
       btn.addEventListener("click", () => {
         const map = {
@@ -1168,7 +1514,7 @@
     });
 
     // 非数字拦截：number 输入本身限制，额外挡住非法粘贴后的 NaN 展示
-    ["m0", "m1", "m2"].forEach((id) => {
+    ["m0", "m1", "m2", "spreadNow"].forEach((id) => {
       document.getElementById(id).addEventListener("input", (e) => {
         const v = e.target.value;
         if (v === "") return;
@@ -1180,11 +1526,28 @@
 
     window.addEventListener("resize", () => {
       barChart && barChart.resize();
+      spreadChart && spreadChart.resize();
       trendChart && trendChart.resize();
       historyChart && historyChart.resize();
     });
 
-    // 启动：优先恢复缓存与历史轨迹
+    // 启动：恢复上一期仓位与利差输入，再恢复缓存
+    (function initDualInputs() {
+      document.getElementById("prevSignal").value = loadPrevSignal();
+      const stored = loadSpreadStore();
+      if (stored) {
+        if (Number.isFinite(stored.spreadNow)) {
+          document.getElementById("spreadNow").value = fmt2(stored.spreadNow);
+        }
+        if (Array.isArray(stored.hist) && stored.hist.length) {
+          document.getElementById("spreadHist").value = stored.hist.map((x) => fmt2(x)).join(", ");
+        }
+      } else {
+        document.getElementById("spreadHist").value = INLINE_MOCK_SPREADS.map((x) => fmt2(x)).join(", ");
+        document.getElementById("spreadNow").value = fmt2(INLINE_MOCK_SPREADS[INLINE_MOCK_SPREADS.length - 1]);
+      }
+    })();
+
     restoreFromCacheIfAny();
 
     /*
